@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Royal Chess</title>
+
+<style>
+body {
+    background: #0f172a;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+}
+
+h1 {
+    color: #38bdf8;
+    text-shadow: 0 0 10px #38bdf8;
+}
+
+.container {
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+    margin-top: 20px;
+}
+
+#board {
+    width: 420px;
+    height: 420px;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border: 3px solid #38bdf8;
+}
+
+.cell {
+    width: 52px;
+    height: 52px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 34px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.white { background: #e2e8f0; }
+.black { background: #475569; }
+
+.selected {
+    background: #fef08a !important; /* Soft yellow highlight for selected cell */
+    outline: 3px solid #ca8a04;
+}
+
+.check {
+    background: #ef4444 !important; /* Red highlight when King is under attack */
+    outline: 3px solid #b91c1c;
+}
+
+.white-piece {
+    color: white;
+    text-shadow: 0 0 4px black;
+}
+
+.black-piece {
+    color: black;
+    text-shadow: 0 0 4px white;
+}
+
+.panel {
+    width: 140px;
+    background: #1e293b;
+    padding: 10px;
+    border-radius: 10px;
+}
+
+#status {
+    margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<h1> Royal Chess</h1>
+
+<div class="container">
+
+    <div class="panel">
+        <h3>⚪ White Captured</h3>
+        <div id="whiteCap">0</div>
+    </div>
+
+    <div id="board"></div>
+
+    <div class="panel">
+        <h3>⚫ Black Captured</h3>
+        <div id="blackCap">0</div>
+    </div>
+
+</div>
+
+<h3 id="status">White's Turn</h3>
+
+<script>
+const board = document.getElementById("board");
+const statusText = document.getElementById("status");
+
+let whiteCaptured = 0;
+let blackCaptured = 0;
+
+let selected = null;
+let turn = "white";
+
+let pieces = {
+    "r":"♜","n":"♞","b":"♝","q":"♛","k":"♚","p":"♟",
+    "R":"♖","N":"♘","B":"♗","Q":"♕","K":"♔","P":"♙"
+};
+
+let game = [
+    ["r","n","b","q","k","b","n","r"],
+    ["p","p","p","p","p","p","p","p"],
+    ["","","","","","","",""],
+    ["","","","","","","",""],
+    ["","","","","","","",""],
+    ["","","","","","","",""],
+    ["P","P","P","P","P","P","P","P"],
+    ["R","N","B","Q","K","B","N","R"]
+];
+
+// CHECK COLOR
+function isWhite(p) {
+    return p === p.toUpperCase();
+}
+
+// MOVE VALIDATION
+function validMove(fr, fc, tr, tc, piece) {
+    let dr = tr - fr;
+    let dc = tc - fc;
+
+    piece = piece.toLowerCase();
+
+    if (piece === "p") {
+        let dir = isWhite(game[fr][fc]) ? -1 : 1;
+
+        // forward move
+        if (dc === 0 && game[tr][tc] === "") {
+            if (dr === dir) return true;
+        }
+
+        // capture diagonal
+        if (Math.abs(dc) === 1 && dr === dir && game[tr][tc] !== "") {
+            return true;
+        }
+
+        return false;
+    }
+
+    if (piece === "r") {
+        return fr === tr || fc === tc;
+    }
+
+    if (piece === "n") {
+        return (Math.abs(dr) === 2 && Math.abs(dc) === 1) ||
+               (Math.abs(dr) === 1 && Math.abs(dc) === 2);
+    }
+
+    if (piece === "b") {
+        return Math.abs(dr) === Math.abs(dc);
+    }
+
+    if (piece === "q") {
+        return fr === tr || fc === tc || Math.abs(dr) === Math.abs(dc);
+    }
+
+    if (piece === "k") {
+        return Math.abs(dr) <= 1 && Math.abs(dc) <= 1;
+    }
+
+    return false;
+}
+
+// FIND KING'S COORDINATES
+function findKing(color) {
+    let kingSymbol = (color === "white") ? "K" : "k";
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            if (game[r][c] === kingSymbol) {
+                return { r, c };
+            }
+        }
+    }
+    return null;
+}
+
+// CHECK IF THE KING IS UNDER THREAT
+function isKingInCheck(color) {
+    let kingPos = findKing(color);
+    if (!kingPos) return false;
+
+    // Iterate over all opponent pieces
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            let piece = game[r][c];
+            if (piece !== "") {
+                // Determine opponent pieces
+                let isOpponentPiece = (color === "white") ? !isWhite(piece) : isWhite(piece);
+
+                if (isOpponentPiece) {
+                    if (validMove(r, c, kingPos.r, kingPos.c, piece)) {
+                        return true; // The piece can attack the king!
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// COUNTER UPDATE
+function updateCounters() {
+    document.getElementById("whiteCap").innerText = whiteCaptured;
+    document.getElementById("blackCap").innerText = blackCaptured;
+}
+
+// DRAW BOARD
+function drawBoard() {
+    board.innerHTML = "";
+
+    // Check check states
+    let whiteInCheck = isKingInCheck("white");
+    let blackInCheck = isKingInCheck("black");
+
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+
+            let cell = document.createElement("div");
+            cell.classList.add("cell");
+            
+            // Check if this cell is selected
+            if (selected && selected.r === r && selected.c === c) {
+                cell.classList.add("selected");
+            } else {
+                cell.classList.add((r + c) % 2 === 0 ? "white" : "black");
+            }
+
+            let piece = game[r][c];
+
+            if (piece !== "") {
+                cell.innerText = pieces[piece];
+
+                if (isWhite(piece)) cell.classList.add("white-piece");
+                else cell.classList.add("black-piece");
+                
+                // Highlight King in red if check condition is met
+                if (piece === "K" && whiteInCheck) {
+                    cell.classList.add("check");
+                } else if (piece === "k" && blackInCheck) {
+                    cell.classList.add("check");
+                }
+            }
+
+            cell.onclick = () => handleClick(r, c);
+
+            board.appendChild(cell);
+        }
+    }
+}
+
+// CLICK LOGIC
+function handleClick(r, c) {
+    let piece = game[r][c];
+
+    // SELECT
+    if (selected === null) {
+        if (piece === "") return;
+
+        if (turn === "white" && !isWhite(piece)) return;
+        if (turn === "black" && isWhite(piece)) return;
+
+        selected = {r, c};
+        drawBoard();
+        return;
+    }
+
+    let from = selected;
+    let movingPiece = game[from.r][from.c];
+
+    // ❌ INVALID MOVE CHECK
+    if (!validMove(from.r, from.c, r, c, movingPiece)) {
+        selected = null;
+        drawBoard();
+        return;
+    }
+
+    // ✅ CAPTURE ONLY IF VALID MOVE PASSES
+    if (game[r][c] !== "") {
+        if (isWhite(game[r][c])) blackCaptured++;
+        else whiteCaptured++;
+    }
+
+    // MOVE
+    game[r][c] = movingPiece;
+    game[from.r][from.c] = "";
+
+    selected = null;
+
+    // TURN CHANGE
+    turn = (turn === "white") ? "black" : "white";
+    statusText.innerText = turn.charAt(0).toUpperCase() + turn.slice(1) + "'s Turn";
+
+    updateCounters();
+    drawBoard();
+}
+
+updateCounters();
+drawBoard();
+</script>
+
+</body>
+</html>
